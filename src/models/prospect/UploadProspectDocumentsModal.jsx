@@ -8,23 +8,60 @@ const ACCEPTED_TYPES = '.pdf,.dwg,.dxf,.jpg,.jpeg,.png';
 export default function UploadProspectDocumentsModal({
   open,
   prospectId,
+  initialTowerId = '',
+  towers: passedTowers,
   onClose,
   onUploaded,
 }) {
   const [selectedFiles, setSelectedFiles] = useState([]);
+  const [towers, setTowers] = useState([]);
+  const [loadingTowers, setLoadingTowers] = useState(false);
+  const [selectedTowerId, setSelectedTowerId] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const inputRef = useRef(null);
 
   useEffect(() => {
-    if (open) {
-      setSelectedFiles([]);
-      setError('');
-      setSuccess('');
-      setIsUploading(false);
+    if (!open) return undefined;
+
+    setSelectedFiles([]);
+    setSelectedTowerId(initialTowerId ? String(initialTowerId) : '');
+    setError('');
+    setSuccess('');
+    setIsUploading(false);
+
+    if (Array.isArray(passedTowers)) {
+      setTowers(passedTowers);
+      setLoadingTowers(false);
+      return undefined;
     }
-  }, [open, prospectId]);
+
+    if (!prospectId) {
+      setTowers([]);
+      setLoadingTowers(false);
+      return undefined;
+    }
+
+    let active = true;
+    setLoadingTowers(true);
+    ProspectService.getProspectById(prospectId)
+      .then((prospect) => {
+        if (!active) return;
+        const project = Array.isArray(prospect?.project) ? prospect.project[0] : prospect?.project;
+        setTowers(Array.isArray(project?.towers) ? project.towers : []);
+      })
+      .catch(() => {
+        if (active) setTowers([]);
+      })
+      .finally(() => {
+        if (active) setLoadingTowers(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [open, prospectId, initialTowerId, passedTowers]);
 
   if (!open) return null;
 
@@ -65,7 +102,8 @@ export default function UploadProspectDocumentsModal({
       setIsUploading(true);
       const result = await ProspectService.uploadProspectDrawings(
         prospectId,
-        selectedFiles
+        selectedFiles,
+        { towerId: selectedTowerId ? Number(selectedTowerId) : undefined }
       );
       setSelectedFiles([]);
       setSuccess(result?.message || 'Documents uploaded successfully.');
@@ -119,6 +157,35 @@ export default function UploadProspectDocumentsModal({
 
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 p-5">
+            <div>
+              <label
+                htmlFor="prospect-document-tower"
+                className="mb-1 block text-xs font-semibold text-slate-700"
+              >
+                Tower <span className="font-normal text-slate-400">(Optional)</span>
+              </label>
+              <select
+                id="prospect-document-tower"
+                value={selectedTowerId}
+                onChange={(e) => setSelectedTowerId(e.target.value)}
+                disabled={isUploading || loadingTowers}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-brand-500 disabled:bg-slate-50 disabled:text-slate-400"
+              >
+                <option value="">
+                  {loadingTowers
+                    ? 'Loading towers...'
+                    : towers.length === 0
+                      ? 'No towers added yet (Project-level document)'
+                      : 'All Towers / Project-level'}
+                </option>
+                {towers.map((tower) => (
+                  <option key={tower.id} value={tower.id}>
+                    {tower.towerName || `Tower ${tower.id}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <label
               htmlFor="prospect-document-files"
               className={`flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-6 text-center transition ${

@@ -21,7 +21,6 @@ import { useDispatch } from 'react-redux';
 import { showToast } from '@/store/slices/uiSlice';
 import AddOptionModal from '../AddOptionModal';
 import AddUnitTypeModal from './AddUnitTypeModal';
-import CopyUnitRowModal from './CopyUnitRowModal';
 import AddMoreButton from '@/components/common/AddMoreButton';
 import FormManagedSelect from '@/components/common/FormManagedSelect';
 import ConfirmationModal from '@/components/common/ConfirmationModal';
@@ -88,8 +87,6 @@ export default function TowerBuildingSection({
   showAddTowerButton = true,
   autoAddInitialTower = false,
   prospectProjectId,
-  // Edit Prospect: a unit type row added in this edit can be copied to other floors.
-  isEdit = false,
 }) {
   const dispatch = useDispatch();
   const [configured, setConfigured] = useState(towerBuildings.length > 0);
@@ -1030,80 +1027,6 @@ export default function TowerBuildingSection({
       meta: row.meta.filter((pair) => pair.id !== pairId),
     }));
 
-  // ---- copy one unit type row to other floors of the same tower ----
-  // Only in Edit Prospect, and only for a row added in this edit: saved rows carry
-  // the ids of their saved units (unitIds), new rows have none.
-  const canCopyUnitRow = (row) =>
-    isEdit && !(row.unitIds || []).some((id) => id != null && id !== '');
-
-  // { towerId, floorIndex, rowId } while the floor picker is open.
-  const [unitRowCopy, setUnitRowCopy] = useState(null);
-
-  const unitRowCopyRequest = (() => {
-    if (!unitRowCopy) return null;
-    const tower = towerBuildings.find((item) => item.id === unitRowCopy.towerId);
-    const row = tower?.floorConfig?.[unitRowCopy.floorIndex]?.unitRows?.find(
-      (item) => item.rowId === unitRowCopy.rowId
-    );
-    return tower && row ? { tower, floorIndex: unitRowCopy.floorIndex, row } : null;
-  })();
-
-  // Adds a copy of the row to each target floor (existing rows stay). Flat numbers
-  // follow the target floor (A-101 on Floor 1 -> A-501 on Floor 5); a number that
-  // is already used on the target floor is left blank so it is numbered automatically.
-  const copyUnitRowToFloors = (towerId, sourceFloorIndex, rowId, targetIndexes) => {
-    const targets = new Set(targetIndexes);
-
-    setTowerBuildings((previous) =>
-      previous.map((tower) => {
-        if (tower.id !== towerId) return tower;
-        const floors = tower.floorConfig || [];
-        const source = floors[sourceFloorIndex]?.unitRows?.find((row) => row.rowId === rowId);
-        if (!source) return tower;
-        const floorNos = floorNumbersFor(tower, floors);
-
-        return {
-          ...tower,
-          floorConfig: floors.map((floor, index) => {
-            if (!targets.has(index) || index === sourceFloorIndex || floor.preserveUnits) return floor;
-
-            const usedNos = new Set(
-              (floor.unitRows || []).flatMap((row) =>
-                (row.unitNos || []).slice(0, Number(row.count) || 0).map((no) => String(no || '').trim()).filter(Boolean)
-              )
-            );
-            const [copy] = copyUnitRows([source], {
-              fromFloorNo: floorNos[sourceFloorIndex],
-              toFloorNo: floorNos[index],
-            });
-            copy.unitNos = (copy.unitNos || []).map((no) => (no && usedNos.has(String(no).trim()) ? '' : no));
-
-            return {
-              ...floor,
-              unitsExpanded: true,
-              unitRows: [...(floor.unitRows || []), copy],
-            };
-          }),
-        };
-      })
-    );
-
-    setUnitRowCopy(null);
-    // Floors that take the copy (the source floor and read-only floors are skipped).
-    const tower = towerBuildings.find((item) => item.id === towerId);
-    const count = targetIndexes.filter(
-      (index) => index !== sourceFloorIndex && !tower?.floorConfig?.[index]?.preserveUnits
-    ).length;
-    if (count) {
-      dispatch(
-        showToast({
-          type: 'success',
-          message: `Unit type copied to ${count} floor${count === 1 ? '' : 's'}.`,
-        })
-      );
-    }
-  };
-
   const copyFloorToRemaining = (towerId) => {
     setTowerBuildings((previous) =>
       previous.map((tower) => {
@@ -1733,13 +1656,7 @@ export default function TowerBuildingSection({
                                   {/* Top-aligned: the Unit type column is taller because of
                                       "Add more" under it. Count and the buttons start where the
                                       dropdown box starts (22px = label + gap) and are as tall (42px). */}
-                                  <div
-                                    className={`grid grid-cols-1 items-start gap-2 ${
-                                      canCopyUnitRow(row)
-                                        ? 'sm:grid-cols-[minmax(0,1fr)_110px_auto_auto_auto]'
-                                        : 'sm:grid-cols-[minmax(0,1fr)_110px_auto_auto]'
-                                    }`}
-                                  >
+                                  <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_110px_auto_auto]">
                                     <div className="min-w-0">
                                       <FormManagedSelect
                                         label="Unit type"
@@ -1812,30 +1729,6 @@ export default function TowerBuildingSection({
                                       <Info size={13} />
                                       Add extra info
                                     </button>
-                                    {canCopyUnitRow(row) && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setUnitRowCopy({ towerId: tower.id, floorIndex, rowId: row.rowId })
-                                      }
-                                      disabled={
-                                        !row.unitTypeId ||
-                                        !(Number(row.count) > 0) ||
-                                        (tower.floorConfig?.length || 0) < 2
-                                      }
-                                      title={
-                                        !row.unitTypeId || !(Number(row.count) > 0)
-                                          ? 'Pick a unit type and count first'
-                                          : (tower.floorConfig?.length || 0) < 2
-                                            ? 'Add more floors first'
-                                            : 'Copy this unit type to other floors'
-                                      }
-                                      className="inline-flex h-[42px] items-center justify-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2.5 text-[11px] font-semibold text-brand-700 transition hover:bg-brand-100 disabled:cursor-not-allowed disabled:opacity-40 sm:mt-[22px]"
-                                    >
-                                      <Copy size={13} />
-                                      Copy to floors
-                                    </button>
-                                    )}
                                     <button
                                       type="button"
                                       onClick={() => removeUnitRow(tower.id, floorIndex, row.rowId)}
@@ -2327,20 +2220,6 @@ export default function TowerBuildingSection({
         onClose={() => {
           if (!isDeletingUnitType) setUnitTypeToDelete(null);
         }}
-      />
-
-      <CopyUnitRowModal
-        request={unitRowCopyRequest}
-        unitTypeName={
-          unitRowCopyRequest
-            ? unitTypeLabel(unitTypeById.get(String(unitRowCopyRequest.row.unitTypeId)))
-            : ''
-        }
-        floorSummary={floorUnitSummary}
-        onClose={() => setUnitRowCopy(null)}
-        onConfirm={(targetIndexes) =>
-          copyUnitRowToFloors(unitRowCopy.towerId, unitRowCopy.floorIndex, unitRowCopy.rowId, targetIndexes)
-        }
       />
 
       <ConfirmationModal

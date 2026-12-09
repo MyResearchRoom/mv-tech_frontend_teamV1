@@ -7,10 +7,9 @@ import API from './api';
 // Editing a DRAFT changes it in place; editing a SENT / REJECTED / EXPIRED / CANCELLED
 // quotation saves the changes as the next revision (DRAFT) and the old one becomes read-only
 // (a SENT source becomes SUPERSEDED). Only the latest revision can be changed.
-// Floors: a quotation covers selected floors of its tower (allFloors / floors). A floor can be in
-// only one DRAFT, SENT or ACCEPTED quotation, so a tower can be quoted in parts (floors 1-6 now,
-// 7-10 later). An ACCEPTED quotation is final and locked (no edit / revise); another quotation
-// sharing its floors can't be edited, sent or accepted. Each accepted quotation becomes a project.
+// Only one DRAFT or SENT quotation per tower.
+// Only one ACCEPTED quotation per tower: it is the final version, locked (no edit / revise), and
+// the tower's other quotations can't be created, edited, sent or accepted any more.
 const QUOTATION_API = '/quotation';
 
 export const QUOTATION_STATUS_LABELS = {
@@ -23,42 +22,20 @@ export const QUOTATION_STATUS_LABELS = {
   CANCELLED: 'Cancelled',
 };
 
-// Open statuses: their floors can't be quoted again until they are completed or cancelled.
+// Statuses that block a new quotation for the same tower.
 export const OPEN_QUOTATION_STATUSES = ['DRAFT', 'SENT'];
 // Statuses a new revision can be made from (latest revision only). ACCEPTED is final.
 export const REVISABLE_QUOTATION_STATUSES = ['SENT', 'REJECTED', 'EXPIRED', 'CANCELLED'];
-// The final, locked status: one per floor.
+// The final, locked status: one per tower.
 export const FINAL_QUOTATION_STATUS = 'ACCEPTED';
 
-// "All floors" or "Floors B1, G, 1, 2" (list rows and details carry allFloors / floors)
-export const quotationFloorsLabel = (quotation) => {
-  if (!quotation || quotation.allFloors === undefined) return '';
-  if (quotation.allFloors || !quotation.floors?.length) return 'All floors';
-  const labels = quotation.floors.map((floor) => floor.floorLabel);
-  return `Floor${labels.length === 1 ? '' : 's'} ${labels.length > 12 ? `${labels.slice(0, 12).join(', ')} … (+${labels.length - 12})` : labels.join(', ')}`;
-};
-
-// Do two quotations of the same tower share a floor? (no floors = every floor)
-export const quotationFloorsOverlap = (a, b) => {
-  if (String(a.tower?.id ?? a.towerId) !== String(b.tower?.id ?? b.towerId)) return false;
-  const aAll = a.allFloors !== false || !a.floors?.length;
-  const bAll = b.allFloors !== false || !b.floors?.length;
-  if (aAll || bAll) return true;
-  const ids = new Set(a.floors.map((floor) => String(floor.floorId)));
-  return b.floors.some((floor) => ids.has(String(floor.floorId)));
-};
-
-// Code of another ACCEPTED quotation that shares a floor with row ('' when none): row is then locked.
-export const acceptedQuotationSharingFloors = (row, rows = []) => {
-  if (row.status === FINAL_QUOTATION_STATUS) return '';
-  const match = rows.find(
-    (other) =>
-      other.status === FINAL_QUOTATION_STATUS &&
-      other.quotationNo !== row.quotationNo &&
-      quotationFloorsOverlap(row, other)
+// towerId (string) -> quotationCode of the tower's ACCEPTED quotation
+export const acceptedQuotationByTower = (rows = []) =>
+  new Map(
+    rows
+      .filter((row) => row.status === FINAL_QUOTATION_STATUS)
+      .map((row) => [String(row.tower?.id ?? row.towerId), row.quotationCode])
   );
-  return match?.quotationCode || '';
-};
 
 const getPayloadError = (payload, fallback) => {
   const validationMessage = Array.isArray(payload?.errors)
@@ -96,18 +73,6 @@ const QuotationService = {
     return unwrap(response, 'Unable to load the approved BOQs.').data;
   },
 
-  // GET /estimationFloors/:estimationId?exceptQuotationId= → floors of the BOQ's tower
-  // { estimationId, towerId, totals: { estimationItemId: qty },
-  //   floors: [{ floorId, floorLabel, floorNo, floorZone,
-  //              takenBy: { id, quotationCode, status } | null, quantities: { estimationItemId: qty } }] }
-  // exceptQuotationId: the quotation being edited (its own floors are not "taken").
-  getEstimationFloors: async (estimationId, exceptQuotationId) => {
-    const response = await API.get(`${QUOTATION_API}/estimationFloors/${byId(estimationId)}`, {
-      params: exceptQuotationId ? { exceptQuotationId } : {},
-    });
-    return unwrap(response, 'Unable to load the floors of the BOQ.').data;
-  },
-
   // GET /list → { data: [quotation], pagination }
   // params: prospectId, prospectProjectId, towerId, estimationId, companyId,
   //         status ('DRAFT' or 'DRAFT,SENT'), latestOnly (true), searchTerm, page, limit ('all')
@@ -142,8 +107,7 @@ const QuotationService = {
    *                     executionPeriodValue, executionPeriodUnit, warrantyMonths, warrantyStartsFromId,
    *                     defectLiabilityMonths },
    *         scopeInclusionIds, scopeExclusionIds, termsAndConditions: [text], remarks,
-   *         items: [{ estimationItemId, quantity, unitPrice, labourInstallationCharge }] (BOQ lines),
-   *         floorIds: [floorId] (floors to quote; every floor when left out) }
+   *         items: [{ estimationItemId, quantity, unitPrice, labourInstallationCharge }] (BOQ lines) }
    */
   create: async (data) => {
     const response = await API.post(`${QUOTATION_API}/add`, data);

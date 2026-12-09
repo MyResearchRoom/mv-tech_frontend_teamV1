@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import InternalView from './InternalView';
 import ClientView from './ClientView';
-import { useProspectBOQ, floorsForItem } from './boqData';
+import { useProspectBOQ } from './boqData';
 import { estimationLabel } from '@/utils/boqDocUtils';
 import { showToast } from '@/store/slices/uiSlice';
 import ProspectEstimationService, { getEstimationErrorMessage } from '@/services/prospectEstimationService';
@@ -129,8 +129,6 @@ export function buildBOQ(estimation, scope) {
           labourGst: 0,
           labourGstPcts: new Set(),
           towerQty: {},
-          // towerName -> floor-wise quantity of this item in that tower (bottom floor first)
-          floorsByTower: {},
           byTower: new Map(), // towerName -> { qty, taxable, labour, labourGst, labourGstPct }
         };
         map.set(key, row);
@@ -144,9 +142,6 @@ export function buildBOQ(estimation, scope) {
       row.labourGst += labourGst;
       if (labour) row.labourGstPcts.add(labourGstPct);
       row.towerQty[tower.towerName] = (row.towerQty[tower.towerName] || 0) + qty;
-      if (!row.floorsByTower[tower.towerName]) {
-        row.floorsByTower[tower.towerName] = floorsForItem(tower, l.masterListId);
-      }
       const part = row.byTower.get(tower.towerName) || { qty: 0, taxable: 0, labour: 0, labourGst: 0, labourGstPct };
       part.qty += qty;
       part.taxable += qty * rate;

@@ -1,6 +1,4 @@
-import { useState } from 'react';
 import BOQExportActions from '../../../../pdf/Prospect/ProspectBOQ/BOQExportAction';
-import { FloorBreakdownModal } from './FloorBreakdown';
 import { formatQty } from './ProspectBOQTab';
 import { gstPctText, labourGstPctText } from '../../../../utils/boqDocUtils';
 
@@ -38,41 +36,22 @@ function QtyWithUnit({ row }) {
 }
 
 /** Towers column (All Towers scope only): one chip per tower with its quantity.
-    `compact` drops the "Tower " prefix (A · 36) so the table stays narrow; hover shows the full name.
-    Clicking a chip opens that tower's floor-wise quantity. */
-function TowerChips({ row, compact = false, onOpenFloors }) {
+    `compact` drops the "Tower " prefix (A · 36) so the table stays narrow; hover shows the full name. */
+function TowerChips({ row, compact = false }) {
   return (
     <div className="flex flex-wrap gap-1">
       {Object.entries(row.towerQty).map(([tower, q]) => (
-        <button
-          type="button"
+        <span
           key={tower}
-          onClick={() => onOpenFloors(row, tower)}
-          title={`${tower}: ${formatQty(q)} ${row.unit} · click for floor-wise quantity`}
-          className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 ring-blue-300 transition hover:bg-blue-50 hover:text-blue-700 hover:ring-1"
+          title={`${tower}: ${formatQty(q)} ${row.unit}`}
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600"
         >
           {compact ? tower.replace(/^Tower\s+/i, '') : tower}
           <span className="text-slate-400">·</span>
           <span className="text-slate-800">{formatQty(q)}</span>
-        </button>
+        </span>
       ))}
     </div>
-  );
-}
-
-/** One tower in scope: the quantity itself opens the floor-wise quantity. */
-function FloorsLink({ row, onOpenFloors }) {
-  const tower = Object.keys(row.towerQty || {})[0];
-  if (!tower) return <QtyWithUnit row={row} />;
-  return (
-    <button
-      type="button"
-      onClick={() => onOpenFloors(row, tower)}
-      title={`Show ${tower} floor-wise`}
-      className="rounded px-1 text-right underline decoration-dotted decoration-slate-400 underline-offset-2 hover:bg-blue-50 hover:decoration-blue-500"
-    >
-      <QtyWithUnit row={row} />
-    </button>
   );
 }
 
@@ -81,7 +60,7 @@ const clientGstRow = (row) => ({ ...row, hasLabour: Number(row.labour) > 0 });
 
 /* ------------------------------ Desktop table cell ------------------------------ */
 
-function Cell({ id, row, isConsolidated, onOpenFloors }) {
+function Cell({ id, row }) {
   switch (id) {
     case 'material':
       return (
@@ -91,13 +70,13 @@ function Cell({ id, row, isConsolidated, onOpenFloors }) {
         </div>
       );
     case 'qty':
-      return isConsolidated ? <QtyWithUnit row={row} /> : <FloorsLink row={row} onOpenFloors={onOpenFloors} />;
+      return <QtyWithUnit row={row} />;
     case 'gstPct':
       return gstPctText(row);
     case 'labourGstPct':
       return labourGstPctText(clientGstRow(row));
     case 'towers':
-      return <TowerChips row={row} compact onOpenFloors={onOpenFloors} />;
+      return <TowerChips row={row} compact />;
     default:
       return row[id] || <span className="text-slate-300">–</span>;
   }
@@ -114,7 +93,7 @@ function Field({ label, children }) {
   );
 }
 
-function MaterialCard({ row, isConsolidated, onOpenFloors }) {
+function MaterialCard({ row, isConsolidated }) {
   return (
     <article className="rounded-lg border border-slate-200 bg-white p-3">
       <div className="flex items-start justify-between gap-3">
@@ -125,7 +104,7 @@ function MaterialCard({ row, isConsolidated, onOpenFloors }) {
         <div className="shrink-0 text-right">
           <div className="text-[11px] text-slate-400">Quantity</div>
           <div className="text-sm">
-            {isConsolidated ? <QtyWithUnit row={row} /> : <FloorsLink row={row} onOpenFloors={onOpenFloors} />}
+            <QtyWithUnit row={row} />
           </div>
         </div>
       </div>
@@ -140,8 +119,8 @@ function MaterialCard({ row, isConsolidated, onOpenFloors }) {
 
       {isConsolidated && (
         <div className="mt-3 border-t border-slate-100 pt-3">
-          <div className="mb-1 text-[11px] uppercase tracking-wide text-slate-400">Towers · tap for floors</div>
-          <TowerChips row={row} onOpenFloors={onOpenFloors} />
+          <div className="mb-1 text-[11px] uppercase tracking-wide text-slate-400">Towers</div>
+          <TowerChips row={row} />
         </div>
       )}
     </article>
@@ -253,17 +232,6 @@ export default function ClientView({ prospect, company, rows, charges = [], scop
   const columns = COLUMNS.filter((c) => !c.allTowersOnly || isConsolidated);
   const qtyTotals = totalQtyByUnit(rows);
 
-  // Floor-wise quantity of one material in one tower (modal).
-  const [floorRequest, setFloorRequest] = useState(null);
-  const openFloors = (row, towerName) =>
-    setFloorRequest({
-      material: row.material,
-      unit: row.unit,
-      towerName,
-      towerQty: row.towerQty?.[towerName] || 0,
-      floors: row.floorsByTower?.[towerName] || [],
-    });
-
   return (
     <section className="min-w-0 rounded-xl border border-slate-200 bg-white">
       {/* Card header */}
@@ -313,7 +281,7 @@ export default function ClientView({ prospect, company, rows, charges = [], scop
                           c.id === 'material' ? 'min-w-[240px]' : c.id === 'towers' ? 'min-w-[120px]' : c.id === 'labourGstPct' ? 'min-w-[90px]' : 'whitespace-nowrap'
                         }`}
                       >
-                        <Cell id={c.id} row={r} isConsolidated={isConsolidated} onOpenFloors={openFloors} />
+                        <Cell id={c.id} row={r} />
                       </td>
                     ))}
                   </tr>
@@ -326,7 +294,7 @@ export default function ClientView({ prospect, company, rows, charges = [], scop
           <div className="space-y-3 p-3 lg:hidden">
             <div className="grid gap-3 md:grid-cols-2">
               {rows.map((r) => (
-                <MaterialCard key={r.key} row={r} isConsolidated={isConsolidated} onOpenFloors={openFloors} />
+                <MaterialCard key={r.key} row={r} isConsolidated={isConsolidated} />
               ))}
             </div>
           </div>
@@ -336,8 +304,6 @@ export default function ClientView({ prospect, company, rows, charges = [], scop
       )}
 
       {charges.length > 0 && <ChargesList charges={charges} isConsolidated={isConsolidated} />}
-
-      <FloorBreakdownModal request={floorRequest} onClose={() => setFloorRequest(null)} />
     </section>
   );
 }

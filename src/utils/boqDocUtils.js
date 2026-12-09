@@ -115,9 +115,7 @@ const toPricedRow = (r) => ({
   gstAmount: n2(r.gstAmount),
   labourRate: n2(r.labourRate),
   labour: n2(r.labour),
-  // labourGstPct (number, or null = towers use different rates) comes from toClientRow.
-  labourGst: n2(r.labourGst),
-  finalAmount: n2(r.finalAmount), // amount + GST + labour + labour GST
+  finalAmount: n2(r.finalAmount),
 });
 
 const toPricedCharge = (c) => ({
@@ -130,23 +128,18 @@ const toPricedCharge = (c) => ({
 
 const sum = (list, key) => n2(list.reduce((a, x) => a + (Number(x[key]) || 0), 0));
 
-/**
- * Money totals of priced rows + charges.
- * final = material amount + material GST + labour & installation + its GST + charges (incl. GST).
- */
+/** Money totals of priced rows + charges (labour has no GST; final = amount + GST + labour + charges). */
 export function pricedTotals(rows, charges) {
   const t = {
     materialTaxable: sum(rows, 'taxable'),
     materialGst: sum(rows, 'gstAmount'),
     labour: sum(rows, 'labour'),
-    labourGst: sum(rows, 'labourGst'),
     materialFinal: sum(rows, 'finalAmount'),
     chargesTaxable: sum(charges, 'taxable'),
     chargesGst: sum(charges, 'gstAmount'),
     chargesFinal: sum(charges, 'finalAmount'),
   };
-  // All GST: on materials, on labour & installation and on additional charges.
-  t.gst = n2(t.materialGst + t.labourGst + t.chargesGst);
+  t.gst = n2(t.materialGst + t.chargesGst);
   t.final = n2(t.materialFinal + t.chargesFinal);
   return t;
 }
@@ -155,8 +148,7 @@ export function pricedTotals(rows, charges) {
 export const summaryLines = (t, { withCharges = true } = {}) => [
   ['Materials amount', t.materialTaxable],
   ['GST on materials', t.materialGst],
-  ['Labour & installation', t.labour],
-  ['GST on labour & installation', t.labourGst],
+  ['Labour & installation (no GST)', t.labour],
   ...(withCharges && (t.chargesTaxable || t.chargesGst)
     ? [
         ['Additional charges', t.chargesTaxable],

@@ -12,7 +12,7 @@ import ClientActivityTab from './tabs/ClientActivityTab';
 const tabs = [
   'Overview',
   'Projects / Sites',
-  'Approved Quotations',
+  'Approved Quotation',
   'Purchase Order',
   'Sales Orders',
   'Documents',
@@ -90,7 +90,7 @@ export default function ClientDetailsTabs({
           <ClientOverviewTab client={client} />
         ) : activeTab === 'Projects / Sites' ? (
           <ClientProjectsTab client={client} />
-        ) : activeTab === 'Approved Quotations' ? (
+        ) : activeTab === 'Approved Quotation' ? (
           <ClientQuotationTab client={client} />
         ) : activeTab === 'Purchase Order' ? (
           <ClientPurchaseOrderTab client={client} />

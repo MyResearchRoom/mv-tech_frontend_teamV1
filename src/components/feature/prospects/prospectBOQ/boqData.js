@@ -23,7 +23,6 @@ const toLine = (item) => {
   const master = item.masterListItem || {};
   return {
     itemId: item.masterListId != null ? `ML-${item.masterListId}` : null,
-    masterListId: item.masterListId ?? null,
     material: master.productName || item.name || `Item #${item.masterListId ?? item.id}`,
     brand: master.brand || '',
     sku: master.itemCode || '',
@@ -82,7 +81,7 @@ export function toBOQEstimation(data) {
   const towers = [];
   const pendingTowers = [];
 
-  (data?.towers || []).forEach(({ tower, estimation, items = [], otherCharges = [], floors = [] }) => {
+  (data?.towers || []).forEach(({ tower, estimation, items = [], otherCharges = [] }) => {
     const towerName = tower?.towerName || `Tower ${tower?.id ?? ''}`.trim();
     if (!estimation) {
       pendingTowers.push(towerName);
@@ -97,31 +96,10 @@ export function toBOQEstimation(data) {
       status: estimation.status || '',
       lines: items.map(toLine),
       charges: otherCharges.map((charge) => toCharge(charge, base)),
-      // [{ floorId, floorLabel, floorNo, floorType, items: [{ masterListId, quantity }] }], bottom floor first
-      floors,
     });
   });
 
   return { towers, pendingTowers };
-}
-
-/**
- * Floor-wise quantity of one master list item in one tower: one entry per floor that uses it,
- * bottom floor first: [{ key, floorLabel, floorType, qty }].
- */
-export function floorsForItem(tower, masterListId) {
-  if (masterListId == null) return [];
-  return (tower?.floors || [])
-    .map((floor) => {
-      const item = (floor.items || []).find((i) => String(i.masterListId) === String(masterListId));
-      return {
-        key: floor.floorId != null ? `floor-${floor.floorId}` : `label-${floor.floorLabel}`,
-        floorLabel: floor.floorLabel || '—',
-        floorType: floor.floorType || '',
-        qty: num(item?.quantity),
-      };
-    })
-    .filter((floor) => floor.qty > 0);
 }
 
 const cityLine = (city, state, pin) => [clean([city, state]), pin].map((v) => String(v ?? '').trim()).filter(Boolean).join(' ');

@@ -119,7 +119,6 @@ const PROSPECT_MASTER_TYPE_CODES = [
   MASTER_TYPE_CODES.BUILDER_PROJECT_TYPE,
   MASTER_TYPE_CODES.PROJECT_TYPE,
   MASTER_TYPE_CODES.PROJECT_STATUS,
-  MASTER_TYPE_CODES.FIRE_AUTHORITY,
 ];
 
 // Prospect form dropdowns that can be added to / deleted from the master table.
@@ -138,17 +137,12 @@ const PROSPECT_OPTION_CONFIG = {
   projectTypeId: {
     typeCode: MASTER_TYPE_CODES.PROJECT_TYPE,
     title: 'Add Project / Legal Entity Type',
-    label: 'Legal Entity Type',
+    label: 'Project / Legal Entity Type',
   },
   projectStatusId: {
     typeCode: MASTER_TYPE_CODES.PROJECT_STATUS,
     title: 'Add Project Status',
     label: 'Project Status',
-  },
-  fireAuthorityId: {
-    typeCode: MASTER_TYPE_CODES.FIRE_AUTHORITY,
-    title: 'Add Governing Fire Authority',
-    label: 'Governing Fire Authority',
   },
 };
 
@@ -549,7 +543,6 @@ export default function AddProspectModal({
     masterOptions[MASTER_TYPE_CODES.BUILDER_PROJECT_TYPE] || [];
   const projectTypeValues = masterOptions[MASTER_TYPE_CODES.PROJECT_TYPE] || [];
   const projectStatusValues = masterOptions[MASTER_TYPE_CODES.PROJECT_STATUS] || [];
-  const fireAuthorityValues = masterOptions[MASTER_TYPE_CODES.FIRE_AUTHORITY] || [];
 
   // Selects are uncontrolled; remount them once options / prospect data arrive
   // so defaultValue picks the saved id.
@@ -873,9 +866,6 @@ export default function AddProspectModal({
           governingFireAuthority:
 
             project.fireAuthority || project.governingFireAuthority || '',
-
-          fireAuthorityId:
-            project.fireAuthorityId ?? project.fireAuthorityMaster?.id ?? '',
 
           fireSafetyRequirements:
 
@@ -1471,12 +1461,9 @@ export default function AddProspectModal({
 
         formData.get('expectedTimeline')?.trim() || '',
 
-      fireAuthorityId: formData.get('fireAuthorityId') || '',
+      governingFireAuthority:
 
-      governingFireAuthority: getMasterName(
-        fireAuthorityValues,
-        formData.get('fireAuthorityId')
-      ),
+        formData.get('governingFireAuthority')?.trim() || '',
 
       fireSafetyRequirements:
 
@@ -2361,7 +2348,7 @@ export default function AddProspectModal({
 
                     <FormInput
 
-                      label="Legal Entity Name"
+                      label="Project / Legal Entity Name"
 
                       name="projectName"
 
@@ -2380,7 +2367,7 @@ export default function AddProspectModal({
 
                       key={`projectType-${masterSelectKey}`}
 
-                      label="Legal Entity Type"
+                      label="Project / Legal Entity Type"
 
                       name="projectTypeId"
 
@@ -2576,29 +2563,17 @@ export default function AddProspectModal({
 
                   <Field>
 
-                    <FormManagedSelect
-
-                      key={`fireAuthority-${masterSelectKey}`}
+                    <FormInput
 
                       label="Governing Fire Authority"
 
-                      name="fireAuthorityId"
+                      name="governingFireAuthority"
 
-                      options={toSelectOptions(fireAuthorityValues)}
+                      placeholder="Enter fire authority"
 
-                      defaultValue={getSelectedMasterId(
-                        fireAuthorityValues,
-                        prospect?.fireAuthorityId,
-                        prospect?.governingFireAuthority
-                      )}
-
-                      onEdit={(option) => handleEditOption('fireAuthorityId', option)}
-
-                      onDelete={(option) => handleDeleteOption('fireAuthorityId', option)}
+                      defaultValue={prospect?.governingFireAuthority || ''}
 
                     />
-
-                    <AddMoreButton onClick={() => handleAddMore('fireAuthorityId')} />
 
                   </Field>
 
@@ -2675,7 +2650,6 @@ export default function AddProspectModal({
                     towerBuildings={towerBuildings}
                     setTowerBuildings={setTowerBuildings}
                     prospectProjectId={isEdit ? prospect?.projectId : undefined}
-                    isEdit={isEdit}
                   />
                 </Field>
 

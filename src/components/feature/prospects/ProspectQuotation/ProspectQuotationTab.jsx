@@ -22,12 +22,11 @@ import {
 
 import { showToast } from '@/store/slices/uiSlice';
 import QuotationService, {
-    acceptedQuotationSharingFloors,
+    acceptedQuotationByTower,
     FINAL_QUOTATION_STATUS,
     getQuotationErrorMessage,
     OPEN_QUOTATION_STATUSES,
     QUOTATION_STATUS_LABELS as STATUS_LABELS,
-    quotationFloorsLabel,
     REVISABLE_QUOTATION_STATUSES,
 } from '@/services/quotationService';
 import ProspectEstimationService from '@/services/prospectEstimationService';
@@ -70,8 +69,8 @@ const boqRefOf = (row) =>
 // What can be done with a quotation in its current status. Older versions are read-only:
 // only the latest revision can be edited, sent, accepted, rejected or cancelled.
 // Editing a DRAFT changes it; editing any other revisable status saves a new version.
-// ACCEPTED is final and locked. lockedBy: code of another accepted quotation that shares a floor
-// with this one; then this one can't be edited, sent or accepted (only rejected / cancelled / deleted).
+// ACCEPTED is final and locked. lockedBy: code of another quotation already accepted for the
+// same tower; then this one can't be edited, sent or accepted (only rejected / cancelled / deleted).
 const allowedActions = (row, latest = true, lockedBy = '') => ({
     edit: latest && !lockedBy && (row.status === 'DRAFT' || REVISABLE_QUOTATION_STATUSES.includes(row.status)),
     send: latest && !lockedBy && row.status === 'DRAFT',
@@ -81,22 +80,39 @@ const allowedActions = (row, latest = true, lockedBy = '') => ({
     delete: latest && row.status === 'DRAFT',
 });
 
+// Code of the quotation accepted for row's tower, when it is not row itself.
+const towerLockedBy = (row, acceptedByTower) =>
+    row.status === FINAL_QUOTATION_STATUS ? '' : acceptedByTower.get(String(row.tower?.id ?? row.towerId)) || '';
+
 const editLabel = (row) => (row.status === 'DRAFT' ? 'Edit' : 'Edit (new version)');
 
 // Marks every row of the full list (all versions):
-//   isLatestVersion: highest revision of its quotation number (the only one that can be changed;
-//                    what the list shows by default: a tower can have several quotations, one per set of floors)
-//   towerLockedBy:   code of another ACCEPTED quotation sharing a floor with it (row is locked)
+//   isLatestVersion: highest revision of its quotation number (the only one that can be changed)
+//   isTowerLatest:   the newest latest-version quotation of its tower (what the list shows by default)
+//   towerLockedBy:   code of the tower's ACCEPTED quotation when it is another one (row is locked)
 const markVersions = (rows) => {
+    const acceptedByTower = acceptedQuotationByTower(rows);
     const topRevision = new Map();
     rows.forEach((row) => {
         const key = row.quotationNo || `#${row.id}`;
         topRevision.set(key, Math.max(topRevision.get(key) ?? -Infinity, Number(row.revision) || 0));
     });
-    return rows.map((row) => ({
+    const marked = rows.map((row) => ({
         ...row,
         isLatestVersion: (Number(row.revision) || 0) === topRevision.get(row.quotationNo || `#${row.id}`),
-        towerLockedBy: acceptedQuotationSharingFloors(row, rows),
+    }));
+    const towerLatest = new Map();
+    marked.forEach((row) => {
+        if (!row.isLatestVersion) return;
+        const tower = String(row.tower?.id ?? row.towerId ?? `#${row.id}`);
+        const current = towerLatest.get(tower);
+        if (!current || Number(row.id) > Number(current.id)) towerLatest.set(tower, row);
+    });
+    const towerLatestIds = new Set([...towerLatest.values()].map((row) => row.id));
+    return marked.map((row) => ({
+        ...row,
+        isTowerLatest: towerLatestIds.has(row.id),
+        towerLockedBy: towerLockedBy(row, acceptedByTower),
     }));
 };
 
@@ -267,7 +283,7 @@ function VersionTag({ row, show }) {
     if (row.status === FINAL_QUOTATION_STATUS) {
         return (
             <span
-                title="Accepted: the final version for its floors, locked"
+                title="Accepted: the final version for this tower, locked"
                 className="ml-1.5 inline-flex rounded-full bg-emerald-600 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-white"
             >
                 Final
@@ -311,14 +327,7 @@ function QuotationTable({ rows, actions, busyId, allVersions }) {
                                     {row.title}
                                 </p>
                             </td>
-                            <td className="max-w-[200px] px-2 py-3 text-slate-700">
-                                {row.tower?.name || '—'}
-                                {quotationFloorsLabel(row) && (
-                                    <p className="truncate text-[11px] text-slate-500" title={quotationFloorsLabel(row)}>
-                                        {quotationFloorsLabel(row)}
-                                    </p>
-                                )}
-                            </td>
+                            <td className="px-2 py-3 text-slate-700">{row.tower?.name || '—'}</td>
                             <td className="px-2 py-3 text-slate-700">{boqRefOf(row)}</td>
                             <td className="px-2 py-3 text-right font-medium text-slate-800">{formatINR(row.grandTotal)}</td>
                             <td className="px-2 py-3">
@@ -362,11 +371,6 @@ function QuotationCards({ rows, actions, busyId, allVersions }) {
                             <p className="truncate text-xs text-slate-700">
                                 {row.tower?.name || '—'} · {boqRefOf(row)}
                             </p>
-                            {quotationFloorsLabel(row) && (
-                                <p className="truncate text-[11px] text-slate-500" title={quotationFloorsLabel(row)}>
-                                    {quotationFloorsLabel(row)}
-                                </p>
-                            )}
                         </div>
                         <div className="text-right">
                             <p className="text-[10px] uppercase tracking-wide text-slate-400">Amount</p>
@@ -412,8 +416,8 @@ function QuotationList({ quotations, projectTowerCount = 0, loading, error, busy
     }, [quotations]);
     const activeTower = showTowerFilter && towerOptions.some(([id]) => id === towerFilter) ? towerFilter : '';
 
-    // quotations holds every version; by default only the latest version of each quotation is listed.
-    const towerLatest = useMemo(() => quotations.filter((row) => row.isLatestVersion), [quotations]);
+    // quotations holds every version; by default only the latest quotation of each tower is listed.
+    const towerLatest = useMemo(() => quotations.filter((row) => row.isTowerLatest), [quotations]);
     const olderCount = quotations.length - towerLatest.length;
 
     const count = (status) => towerLatest.filter((row) => row.status === status).length;
@@ -449,7 +453,7 @@ function QuotationList({ quotations, projectTowerCount = 0, loading, error, busy
         <div className="space-y-4">
             {hasData && (
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <MetricCard label="Quotations" value={towerLatest.length} hint="Latest version of each" icon={FileText} />
+                    <MetricCard label="Quotations" value={towerLatest.length} hint="Latest version per tower" icon={FileText} />
                     <MetricCard label="Drafts" value={count('DRAFT')} hint="Editable" icon={ClipboardCheck} />
                     <MetricCard label="Sent" value={count('SENT')} hint="Awaiting client response" icon={Send} />
                     <MetricCard label="Accepted" value={count('ACCEPTED')} hint={`${formatINR(acceptedValue)} won`} icon={CheckCircle2} />
@@ -458,7 +462,7 @@ function QuotationList({ quotations, projectTowerCount = 0, loading, error, busy
 
             <Card
                 title="Quotations"
-                subtitle="Made from a tower's approved BOQ, for all or some of its floors"
+                subtitle="One quotation per tower, made from its approved BOQ"
                 bodyClassName={hasData ? 'p-0' : ''}
                 action={
                     <div className="flex items-center gap-2">
@@ -611,8 +615,7 @@ function QuotationList({ quotations, projectTowerCount = 0, loading, error, busy
 /* Details loader: quotation + its reference BOQ lines + revisions     */
 /* ------------------------------------------------------------------ */
 
-// Also used read-only (no buildActions) in a client's Approved Quotations tab.
-export function QuotationDetailsView({ quotationId, reloadKey, onLoaded, buildActions, lockedByOf, onOpenRevision, onBack, prospect }) {
+function QuotationDetailsView({ quotationId, reloadKey, onLoaded, buildActions, lockedByOf, onOpenRevision, onBack, prospect }) {
     const [state, setState] = useState({ loading: true, error: '', quotation: null });
     // PDF preview (QuotationInvoice: Download PDF and Print) and the company block for its header
     const [pdfOpen, setPdfOpen] = useState(false);
@@ -731,7 +734,7 @@ export function QuotationDetailsView({ quotationId, reloadKey, onLoaded, buildAc
                 quotation={state.quotation}
                 boq={{ ...boq, onRetry: () => setBoqRetry((n) => n + 1) }}
                 revisions={revisions}
-                actions={[pdfAction, ...(buildActions ? buildActions(state.quotation, latest) : [])]}
+                actions={[pdfAction, ...buildActions(state.quotation, latest)]}
                 lockedBy={lockedByOf ? lockedByOf(state.quotation) : ''}
                 onOpenRevision={onOpenRevision}
                 onBack={onBack}
@@ -745,15 +748,14 @@ export function QuotationDetailsView({ quotationId, reloadKey, onLoaded, buildAc
 /* Tab: list, create / edit form and details                           */
 /* ------------------------------------------------------------------ */
 
-// initialQuotationId: open that quotation's details first (a link from a client's approved quotations).
-export default function ProspectQuotationTab({ prospect, initialQuotationId = null }) {
+export default function ProspectQuotationTab({ prospect }) {
     const dispatch = useDispatch();
     const notify = useCallback((message, type = 'success') => dispatch(showToast({ type, message })), [dispatch]);
     const prospectId = prospect?.id;
 
     // 'list' | 'form' | 'details'
-    const [view, setView] = useState(initialQuotationId ? 'details' : 'list');
-    const [viewingId, setViewingId] = useState(initialQuotationId);
+    const [view, setView] = useState('list');
+    const [viewingId, setViewingId] = useState(null);
     const [detailsReload, setDetailsReload] = useState(0);
     // Edit mode: the DRAFT quotation being edited.
     const [editing, setEditing] = useState(null);
@@ -801,11 +803,9 @@ export default function ProspectQuotationTab({ prospect, initialQuotationId = nu
 
     const refreshList = () => setListReload((n) => n + 1);
 
-    // A floor can be in one ACCEPTED quotation: other quotations sharing its floors are locked.
-    const lockedByOf = useCallback(
-        (quotation) => acceptedQuotationSharingFloors(quotation, quotations),
-        [quotations]
-    );
+    // One ACCEPTED quotation per tower: the tower's other quotations are locked.
+    const acceptedByTower = useMemo(() => acceptedQuotationByTower(quotations), [quotations]);
+    const lockedByOf = useCallback((quotation) => towerLockedBy(quotation, acceptedByTower), [acceptedByTower]);
 
     /* ---------------- form options ---------------- */
 
@@ -834,21 +834,19 @@ export default function ProspectQuotationTab({ prospect, initialQuotationId = nu
         };
     }, [view, prospectId, optionsReload]);
 
-    // Towers that have an approved BOQ. A tower is blocked only when an open (draft / sent) or
-    // accepted quotation covers all of its floors; otherwise its remaining floors can be quoted
-    // (the form's floor picker shows which floors are taken).
+    // Towers that have an approved BOQ; a tower with an open (draft / sent) or an accepted (final)
+    // quotation can't get another one.
     const towerOptions = useMemo(() => {
-        const wholeTowerBy = new Map(
+        const openByTower = new Map(
             quotations
                 .filter(
                     (row) =>
                         row.isLatestVersion &&
-                        row.allFloors !== false &&
                         (OPEN_QUOTATION_STATUSES.includes(row.status) || row.status === FINAL_QUOTATION_STATUS)
                 )
                 // the accepted one wins when a tower has both
                 .sort((a, b) => Number(a.status === FINAL_QUOTATION_STATUS) - Number(b.status === FINAL_QUOTATION_STATUS))
-                .map((row) => [String(row.tower?.id), `${row.quotationCode} (${STATUS_LABELS[row.status].toLowerCase()}, all floors)`])
+                .map((row) => [String(row.tower?.id), `${row.quotationCode} (${STATUS_LABELS[row.status].toLowerCase()})`])
         );
         const towers = new Map();
         approved.forEach((estimation) => {
@@ -856,21 +854,11 @@ export default function ProspectQuotationTab({ prospect, initialQuotationId = nu
             towers.set(estimation.towerId, {
                 id: estimation.towerId,
                 name: estimation.towerName || `Tower ${estimation.towerId}`,
-                blockedBy: wholeTowerBy.get(String(estimation.towerId)) || '',
+                blockedBy: openByTower.get(String(estimation.towerId)) || '',
             });
         });
         return [...towers.values()];
     }, [approved, quotations]);
-
-    // Floors of an approved estimation's tower: per-floor quantities and which floors are taken.
-    const editingId = editing?.id;
-    const loadBoqFloors = useCallback(
-        (estimationId) =>
-            QuotationService.getEstimationFloors(estimationId, editingId).catch((error) => {
-                throw new Error(getQuotationErrorMessage(error, 'Unable to load the floors of the BOQ.'));
-            }),
-        [editingId]
-    );
 
     // BOQ lines of an approved estimation, for the form's editable BOQ items.
     const loadBoqLines = useCallback(
@@ -927,7 +915,7 @@ export default function ProspectQuotationTab({ prospect, initialQuotationId = nu
                     full.status === FINAL_QUOTATION_STATUS
                         ? `${full.quotationCode} is accepted. It is the final version and can't be edited.`
                         : lockedBy
-                            ? `${lockedBy} is already accepted for some of the same floors, so ${full.quotationCode} can't be edited.`
+                            ? `${lockedBy} is already accepted for this tower, so ${full.quotationCode} can't be edited.`
                             : `${full.quotationCode} is ${STATUS_LABELS[full.status]?.toLowerCase()} and can't be edited.`,
                     'error'
                 );
@@ -1065,7 +1053,6 @@ export default function ProspectQuotationTab({ prospect, initialQuotationId = nu
                 key={editing?.id ?? 'new'}
                 initialQuotation={editing}
                 onLoadBoqLines={loadBoqLines}
-                onLoadBoqFloors={loadBoqFloors}
                 towerOptions={towerOptions}
                 boqOptions={approved}
                 inclusionOptions={scopeOptions.inclusion}

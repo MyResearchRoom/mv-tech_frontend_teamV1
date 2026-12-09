@@ -60,22 +60,6 @@ const ProjectService = {
     const response = await API.get(`/project/getById/${encodeURIComponent(projectId)}`);
     return unwrap(response, 'Unable to load project details.').data;
   },
-
-  // GET /project/:id/estimations → { project, tower, quotationEstimationId,
-  //   versions: [{ id, estimationCode, version, status, totals, isLatest, usedInQuotation, ... }] }
-  getProjectEstimations: async (projectId) => {
-    const response = await API.get(`/project/${encodeURIComponent(projectId)}/estimations`);
-    return unwrap(response, 'Unable to load the project estimations.').data;
-  },
-
-  // GET /project/:id/estimations/:estimationId → { estimation, previousEstimations }
-  // (same shape as GET /prospectEstimation/getById, so EstimationDetailsView can show it)
-  getProjectEstimationById: async (projectId, estimationId) => {
-    const response = await API.get(
-      `/project/${encodeURIComponent(projectId)}/estimations/${encodeURIComponent(estimationId)}`
-    );
-    return unwrap(response, 'Unable to load the estimation.').data;
-  },
 };
 
 export default ProjectService;

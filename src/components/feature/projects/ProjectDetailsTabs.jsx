@@ -2,14 +2,11 @@ import { useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronUp, ClipboardList } from 'lucide-react';
 
 import { formatProjectDate, formatProjectINR } from '@/data/projectsData';
-import ProjectEstimationTab from './ProjectEstimationTab';
-import ProjectQuotationTab from './ProjectQuotationTab';
 
 const TABS = [
   'Overview',
   'Design / Drawings',
   'BOQ / Estimation',
-  'Quotation',
   'Work Orders',
   'Procurement',
   'Installation',
@@ -149,6 +146,32 @@ function DrawingsTab({ project }) {
         emptyTitle="No drawings added"
         emptyDescription="Project drawings and design revisions will appear here."
       />
+    </Section>
+  );
+}
+
+function BoqTab({ project }) {
+  const total = project.boq.reduce((sum, item) => sum + item.amount, 0);
+  return (
+    <Section title="BOQ / Estimation" subtitle="Estimated quantities and values for the project scope.">
+      <DataTable
+        columns={[
+          { key: 'id', label: 'Item code' },
+          { key: 'description', label: 'Description' },
+          { key: 'quantity', label: 'Quantity' },
+          { key: 'unit', label: 'Unit' },
+          { key: 'amount', label: 'Amount', render: (row) => formatProjectINR(row.amount) },
+        ]}
+        rows={project.boq}
+        emptyTitle="No BOQ items available"
+        emptyDescription="The project estimate and BOQ line items will appear here."
+      />
+      {!!project.boq.length && (
+        <div className="mt-3 flex justify-end border-t border-slate-100 pt-3 text-xs">
+          <span className="mr-4 font-medium text-slate-500">Estimated total</span>
+          <span className="font-bold text-slate-800">{formatProjectINR(total)}</span>
+        </div>
+      )}
     </Section>
   );
 }
@@ -335,8 +358,7 @@ export default function ProjectDetailsTabs({ project }) {
   const renderActiveTab = () => {
     switch (activeTab) {
       case 'Design / Drawings': return <DrawingsTab project={project} />;
-      case 'BOQ / Estimation': return <ProjectEstimationTab project={project} />;
-      case 'Quotation': return <ProjectQuotationTab project={project} />;
+      case 'BOQ / Estimation': return <BoqTab project={project} />;
       case 'Work Orders': return <WorkOrdersTab project={project} />;
       case 'Procurement': return <ProcurementTab project={project} />;
       case 'Installation': return <InstallationTab project={project} />;

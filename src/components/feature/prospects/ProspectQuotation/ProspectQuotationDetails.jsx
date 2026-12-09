@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 
 import { cn } from '@/utils/helpers';
-import { QUOTATION_STATUS_LABELS as STATUS_LABELS, quotationFloorsLabel } from '@/services/quotationService';
+import { QUOTATION_STATUS_LABELS as STATUS_LABELS } from '@/services/quotationService';
 import { StatusPill } from '../ProspectEstimation/EstimationShared';
 import { PERIOD_UNIT_LABELS } from './CreateQuotationForm';
 
@@ -574,7 +574,6 @@ export default function ProspectQuotationDetails({
       >
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <InfoItem label="Tower">{towerName}</InfoItem>
-          <InfoItem label="Floors">{quotationFloorsLabel(quotation)}</InfoItem>
           <InfoItem label="Quotation date">{formatDate(quotation.quotationDate)}</InfoItem>
           <InfoItem label="Valid until">{formatDate(quotation.validUntil)}</InfoItem>
           <InfoItem label="Quotation title" className="sm:col-span-2 lg:col-span-3">{quotation.title}</InfoItem>

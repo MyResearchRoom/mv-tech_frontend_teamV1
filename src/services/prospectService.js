@@ -318,8 +318,6 @@ const buildProspectFormData = (prospectData) => {
       ? { towers: sourceTowers.map((tower) => normalizeTower(tower)) }
       : {}),
     expectedTimeline: prospectData.expectedTimeline || '',
-    // fireAuthority name is filled by the backend from this master id
-    fireAuthorityId: toMasterId(prospectData.fireAuthorityId),
     fireAuthority: prospectData.governingFireAuthority || '',
     fireRequirements: prospectData.fireSafetyRequirements || '',
   };
@@ -432,19 +430,25 @@ const ProspectService = {
     page = 1,
     limit = 10,
     searchTerm = '',
+    towerId,
   } = {}) => {
     if (!prospectId) {
       throw new Error('A prospect ID is required to load prospect documents.');
     }
 
+    const params = {
+      ownerId: prospectId,
+      ownerType: 'prospect',
+      page,
+      limit,
+      searchTerm,
+    };
+    if (towerId) {
+      params.towerId = towerId;
+    }
+
     const response = await API.get('/prospect/documents', {
-      params: {
-        ownerId: prospectId,
-        ownerType: 'prospect',
-        page,
-        limit,
-        searchTerm,
-      },
+      params,
     });
     const payload = response.data;
 
@@ -520,7 +524,7 @@ const ProspectService = {
     return payload;
   },
 
-  uploadProspectDrawings: async (prospectId, files) => {
+  uploadProspectDrawings: async (prospectId, files, { towerId } = {}) => {
     if (!prospectId) {
       throw new Error('A prospect ID is required to upload documents.');
     }
@@ -530,6 +534,9 @@ const ProspectService = {
     }
 
     const formData = new FormData();
+    if (towerId) {
+      formData.append('towerId', String(towerId));
+    }
     files.forEach((file) => {
       formData.append('drawings', file, file.name);
     });
