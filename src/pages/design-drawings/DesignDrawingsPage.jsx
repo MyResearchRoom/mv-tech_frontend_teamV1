@@ -155,6 +155,7 @@ export default function DesignDrawingsPage() {
         String(doc.prospectCode || '').toLowerCase().includes(q) ||
         String(doc.prospectName || '').toLowerCase().includes(q) ||
         String(doc.projectName || '').toLowerCase().includes(q) ||
+        String(doc.tower?.towerName || '').toLowerCase().includes(q) ||
         String(doc.uploader?.name || '').toLowerCase().includes(q)
       );
     });
@@ -219,13 +220,14 @@ export default function DesignDrawingsPage() {
   };
 
   const handleExportCsv = () => {
-    const headers = ['Document', 'Prospect Code', 'Project / Prospect', 'Revision', 'Category', 'Format', 'Uploaded By', 'Uploaded Date', 'Stage'];
+    const headers = ['Document', 'Prospect Code', 'Project / Prospect', 'Tower', 'Revision', 'Category', 'Format', 'Uploaded By', 'Uploaded Date', 'Stage'];
     const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = filteredRecords.map((r) =>
       [
         r.fileName,
         r.prospectCode,
         r.projectName || r.prospectName,
+        r.tower?.towerName || 'Project-level',
         `R${String(r.version || 1).padStart(2, '0')}`,
         r.category || 'Drawing',
         r.documentContentType || '',
@@ -447,6 +449,11 @@ export default function DesignDrawingsPage() {
                       </Link>
                       <p className="mt-0.5 text-[11px] text-slate-500">
                         {doc.projectName || doc.prospectName}
+                        {doc.tower?.towerName && (
+                          <span className="ml-1.5 inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
+                            {doc.tower.towerName}
+                          </span>
+                        )}
                       </p>
                     </td>
                     <td className="px-3 py-3.5 font-mono font-semibold text-slate-700">

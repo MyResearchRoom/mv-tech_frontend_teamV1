@@ -275,6 +275,14 @@ export default function ProspectDocument({ prospectId }) {
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
                   {document.category || 'Document'}
+                  {document.tower?.towerName && (
+                    <>
+                      {' · '}
+                      <span className="font-medium text-slate-700">
+                        {document.tower.towerName}
+                      </span>
+                    </>
+                  )}
                   {' · '}
                   {document.documentContentType || 'Unknown format'}
                   {' · '}
