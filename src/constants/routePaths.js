@@ -12,7 +12,7 @@ export const ROUTES = {
   PROJECT_DETAILS: '/projects/:id',
   DESIGN_DRAWINGS: '/design-drawings',
   BOQ_ESTIMATION: '/boq-estimation',
-  QUOTATIONS_PO: '/quotations-po',
+  QUOTATIONS_PO: '/quotations',
   PROCUREMENT: '/procurement',
   INVENTORY_GRN: '/inventory-grn',
   EXECUTION: '/execution',
