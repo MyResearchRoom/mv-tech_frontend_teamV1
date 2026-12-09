@@ -50,21 +50,19 @@ const CLIENT_COLS = [
 ];
 
 const PRICED_COLS = [
-  { key: 'sr', label: '#', width: '3%', align: 'center' },
-  { key: 'material', label: 'Material', width: '21%', align: 'left' },
-  { key: 'qty', label: 'Qty', width: '6%', align: 'right' },
-  { key: 'unit', label: 'Unit', width: '5%', align: 'left' },
-  { key: 'rate', label: 'Rate (₹)', width: '8%', align: 'right' },
-  { key: 'taxable', label: 'Amount (₹)', width: '9%', align: 'right' },
-  { key: 'gstPct', label: 'GST %', width: '5%', align: 'right' },
-  { key: 'gstAmount', label: 'GST (₹)', width: '8%', align: 'right' },
-  { key: 'labour', label: 'Labour & inst. (₹)', width: '9%', align: 'right' },
-  { key: 'labourGstPct', label: 'Labour GST %', width: '6%', align: 'right' },
-  { key: 'labourGst', label: 'Labour GST (₹)', width: '8%', align: 'right' },
+  { key: 'sr', label: '#', width: '4%', align: 'center' },
+  { key: 'material', label: 'Material', width: '27%', align: 'left' },
+  { key: 'qty', label: 'Qty', width: '7%', align: 'right' },
+  { key: 'unit', label: 'Unit', width: '6%', align: 'left' },
+  { key: 'rate', label: 'Rate (₹)', width: '9%', align: 'right' },
+  { key: 'taxable', label: 'Amount (₹)', width: '10%', align: 'right' },
+  { key: 'gstPct', label: 'GST %', width: '6%', align: 'right' },
+  { key: 'gstAmount', label: 'GST (₹)', width: '9%', align: 'right' },
+  { key: 'labour', label: 'Labour & inst. (₹)', width: '10%', align: 'right' },
   { key: 'finalAmount', label: 'Final (₹)', width: '12%', align: 'right' },
 ];
-// Width of the columns before Amount (label cell of total / charge rows): # … Rate = 43%.
-const PRICED_LABEL_WIDTH = '43%';
+// Width of the columns before Amount (label cell of total / charge rows): # … Rate = 53%.
+const PRICED_LABEL_WIDTH = '53%';
 
 const colsFor = (doc) => (doc.priced ? PRICED_COLS : CLIENT_COLS);
 
@@ -153,8 +151,6 @@ function TowerRow({ r, i, cols }) {
       gstPct: `${r.gstPct}%`,
       gstAmount: amount(r.gstAmount),
       labour: r.labour ? amount(r.labour) : '—',
-      labourGstPct: labourGstPctText(r),
-      labourGst: r.labour ? amount(r.labourGst) : '—',
       finalAmount: amount(r.finalAmount),
     };
     return (
@@ -204,8 +200,7 @@ function TowerRow({ r, i, cols }) {
   );
 }
 
-/* Priced row on the column grid: label over # … Rate, then Amount / GST % / GST /
-   Labour / Labour GST % / Labour GST / Final. */
+/* Priced row on the column grid: label over # … Rate, then Amount / GST % / GST / Labour / Final. */
 function MoneyRow({ label, values, bold = false, shade = false }) {
   const col = (key) => PRICED_COLS.find((c) => c.key === key);
   const style = (key, extra) => [s.td, s.tdBorder, { width: col(key).width, textAlign: 'right' }, bold ? { fontWeight: 700 } : null, extra];
@@ -216,8 +211,6 @@ function MoneyRow({ label, values, bold = false, shade = false }) {
       <Text style={style('gstPct')}>{values.gstPct ?? ''}</Text>
       <Text style={style('gstAmount')}>{values.gstAmount}</Text>
       <Text style={style('labour')}>{values.labour ?? '—'}</Text>
-      <Text style={style('labourGstPct')}>{values.labourGstPct ?? ''}</Text>
-      <Text style={style('labourGst')}>{values.labourGst ?? '—'}</Text>
       <Text style={style('finalAmount')}>{values.finalAmount}</Text>
     </View>
   );
@@ -259,7 +252,6 @@ function TowerTable({ section, cols }) {
               taxable: amount(section.totals.materialTaxable),
               gstAmount: amount(section.totals.materialGst),
               labour: amount(section.totals.labour),
-              labourGst: amount(section.totals.labourGst),
               finalAmount: amount(section.totals.materialFinal),
             }}
           />
@@ -288,9 +280,8 @@ function TowerTable({ section, cols }) {
             label={`${section.towerName} total${section.charges.length ? ' (incl. additional charges)' : ''}`}
             values={{
               taxable: amount(section.totals.materialTaxable + section.totals.chargesTaxable),
-              gstAmount: amount(section.totals.materialGst + section.totals.chargesGst),
+              gstAmount: amount(section.totals.gst),
               labour: amount(section.totals.labour),
-              labourGst: amount(section.totals.labourGst),
               finalAmount: amount(section.totals.final),
             }}
           />
@@ -405,8 +396,8 @@ export function BOQPdfDocument({ doc }) {
 
         {/* 2. Three info boxes: Master project (prospect) | Legal entity (prospect project) | Tower details */}
         <View style={s.infoRow} wrap={false}>
-          {/* <InfoBox label="MASTER PROJECT" box={prospect.masterProject} /> */}
-          <InfoBox label="PARTY DETAILS" box={prospect.legalEntity} divider />
+          <InfoBox label="MASTER PROJECT" box={prospect.masterProject} />
+          <InfoBox label="LEGAL ENTITY" box={prospect.legalEntity} divider />
 
           <View style={[s.infoCell, s.infoCellDivider]}>
             <Text style={s.infoLabel}>TOWER DETAILS</Text>
@@ -425,7 +416,9 @@ export function BOQPdfDocument({ doc }) {
               {[
                 ['BOQ ref. no.', refNo],
                 ['Date', doc.date],
-                
+                ['Material lines', String(doc.lineCount)],
+                ...(doc.chargeCount > 0 ? [['Additional charges', String(doc.chargeCount)]] : []),
+                ...(doc.priced ? [['Grand total', money(doc.totals.final)]] : []),
               ].map(([k, v]) => (
                 <View key={k} style={s.kv}>
                   <Text style={s.kvKey}>{k}</Text>
@@ -451,7 +444,7 @@ export function BOQPdfDocument({ doc }) {
             <Text style={s.notes}>Quantities are as per the approved drawings and floor mapping.</Text>
             {doc.priced ? (
               <>
-                <Text style={s.notes}>Final = Amount + GST + Labour & installation + GST on labour & installation.</Text>
+                <Text style={s.notes}>Final = Amount + GST + Labour & installation. Labour & installation carries no GST.</Text>
                 <Text style={s.notes}>Internal costing document. Not to be shared with the client.</Text>
               </>
             ) : (

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { formatINR, formatQty } from './ProspectBOQTab';
 import BOQExportActions from '../../../../pdf/Prospect/ProspectBOQ/BOQExportAction';
-import { FloorTable } from './FloorBreakdown';
 
 
 
@@ -148,15 +147,11 @@ function TowerChips({ row }) {
   );
 }
 
-/** Expanded row: tower-wise breakdown of one material. Click a tower for its floor-wise quantity. */
+/** Expanded row: tower-wise breakdown of one material. */
 function TowerBreakdown({ row }) {
-  const [openTower, setOpenTower] = useState(null);
   return (
-    <div className="overflow-x-auto rounded-lg border border-blue-100 bg-white">
-      <p className="border-b border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">
-        Click a tower to see the quantity on each floor.
-      </p>
-      <table className="w-full min-w-[640px] text-xs">
+    <div className="rounded-lg border border-blue-100 bg-white">
+      <table className="w-full text-xs">
         <thead>
           <tr className="border-b border-slate-100 text-[10px] uppercase tracking-wide text-slate-400">
             <th className="px-3 py-1.5 text-left font-semibold">Tower</th>
@@ -169,25 +164,9 @@ function TowerBreakdown({ row }) {
           </tr>
         </thead>
         <tbody>
-          {row.towerBreakdown.map((t) => {
-            const floorsOpen = openTower === t.towerName;
-            return (
-            <Fragment key={t.towerName}>
-            <tr
-              onClick={() => setOpenTower(floorsOpen ? null : t.towerName)}
-              aria-expanded={floorsOpen}
-              title={floorsOpen ? 'Hide floors' : `Show ${t.towerName} floor-wise`}
-              className={cx(
-                'cursor-pointer border-b border-slate-50 last:border-0',
-                floorsOpen ? 'bg-blue-50/70' : 'hover:bg-slate-50'
-              )}
-            >
-              <td className="px-3 py-1.5 font-medium text-blue-700">
-                <span className="inline-flex items-center gap-1">
-                  {floorsOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                  {t.towerName}
-                </span>
-              </td>
+          {row.towerBreakdown.map((t) => (
+            <tr key={t.towerName} className="border-b border-slate-50 last:border-0">
+              <td className="px-3 py-1.5 font-medium text-slate-800">{t.towerName}</td>
               <td className="px-3 py-1.5 text-right text-slate-700">
                 {formatQty(t.qty)} <span className="text-slate-400">{row.unit}</span>
               </td>
@@ -205,16 +184,7 @@ function TowerBreakdown({ row }) {
               </td>
               <td className="px-3 py-1.5 text-right font-semibold text-slate-900">{formatINR(t.finalAmount)}</td>
             </tr>
-            {floorsOpen && (
-              <tr className="border-b border-slate-100 bg-blue-50/40">
-                <td colSpan={7} className="px-3 pb-3 pl-8 pt-1">
-                  <FloorTable floors={row.floorsByTower?.[t.towerName] || []} towerQty={t.qty} unit={row.unit} />
-                </td>
-              </tr>
-            )}
-            </Fragment>
-            );
-          })}
+          ))}
         </tbody>
       </table>
     </div>

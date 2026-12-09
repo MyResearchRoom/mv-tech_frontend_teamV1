@@ -907,164 +907,6 @@ function TermsTextarea({ value, onChange }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Floors: quote every floor of the tower or only some of them         */
-/* ------------------------------------------------------------------ */
-
-// ITEM quantities ({ estimationItemId: qty }) for the selected floors: the BOQ quantities when
-// every floor is selected, else the sum of the selected floors' quantities. null: no floor data.
-const quantitiesForFloors = (floorData, selectedIds) => {
-  const floors = floorData?.floors || [];
-  if (!floors.length || !selectedIds) return null;
-  if (selectedIds.length === floors.length) return floorData.totals || {};
-  const chosen = new Set(selectedIds.map(String));
-  const totals = {};
-  floors.forEach((floor) => {
-    if (!chosen.has(String(floor.floorId))) return;
-    Object.entries(floor.quantities || {}).forEach(([itemId, qty]) => {
-      totals[itemId] = round2((totals[itemId] || 0) + Number(qty));
-    });
-  });
-  return totals;
-};
-
-// Sets each ITEM line's quantity from the floor quantities (rates and labour are kept)
-const withFloorQuantities = (lines, quantities) =>
-  quantities
-    ? lines.map((line) =>
-      line.lineType === 'ITEM' && line.estimationItemId != null
-        ? { ...line, quantity: text(quantities[line.estimationItemId] ?? 0) }
-        : line
-    )
-    : lines;
-
-const HOLDER_STATUS_WORDS = { DRAFT: 'draft', SENT: 'sent', ACCEPTED: 'accepted' };
-
-// floorData: { loading, error, floors: [{ floorId, floorLabel, takenBy }] }; selected: [floorId string]
-function FloorsSection({ floorData, selected, onChange, onRetry, hasBoq, error }) {
-  const floors = floorData.floors;
-  const selectedSet = new Set(selected || []);
-  const freeIds = floors.filter((floor) => !floor.takenBy).map((floor) => String(floor.floorId));
-  const selectedCount = (selected || []).length;
-  const allSelected = floors.length > 0 && selectedCount === floors.length;
-
-  const toggle = (id) =>
-    onChange(selectedSet.has(id) ? selected.filter((value) => value !== id) : [...(selected || []), id]);
-
-  // floors already in other quotations, grouped by quotation
-  const taken = new Map();
-  floors.forEach((floor) => {
-    if (!floor.takenBy) return;
-    const key = floor.takenBy.quotationCode;
-    if (!taken.has(key)) taken.set(key, { ...floor.takenBy, labels: [] });
-    taken.get(key).labels.push(floor.floorLabel);
-  });
-
-  const showActions = hasBoq && !floorData.loading && !floorData.error && floors.length > 0;
-
-  return (
-    <Card
-      title="Floors"
-      subtitle="Quote the whole tower or only some floors. Item quantities follow the selected floors."
-      action={
-        showActions && (
-          <div className="flex items-center gap-3 text-[11px] font-semibold">
-            <button
-              type="button"
-              onClick={() => onChange(freeIds)}
-              disabled={freeIds.length === selectedCount && freeIds.every((id) => selectedSet.has(id))}
-              className="text-brand-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-300 disabled:no-underline"
-            >
-              Select all available
-            </button>
-            <button
-              type="button"
-              onClick={() => onChange([])}
-              disabled={!selectedCount}
-              className="text-slate-500 hover:underline disabled:cursor-not-allowed disabled:text-slate-300 disabled:no-underline"
-            >
-              Clear
-            </button>
-          </div>
-        )
-      }
-    >
-      {!hasBoq ? (
-        <p className="text-xs text-slate-500">Select the reference BOQ to choose the floors.</p>
-      ) : floorData.loading ? (
-        <p className="text-xs text-slate-500">Loading floors…</p>
-      ) : floorData.error ? (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-rose-600">
-          <AlertCircle size={14} className="shrink-0" />
-          <span>{floorData.error}</span>
-          {onRetry && (
-            <button type="button" onClick={onRetry} className="font-semibold text-brand-600 hover:underline">
-              Try again
-            </button>
-          )}
-        </div>
-      ) : !floors.length ? (
-        <p className="text-xs text-slate-500">This tower has no floors entered, so the quotation covers the whole tower.</p>
-      ) : (
-        <>
-          <p className="mb-3 text-xs text-slate-600">
-            {allSelected
-              ? `All ${floors.length} floors selected: the quotation covers the whole tower.`
-              : `${selectedCount} of ${floors.length} floors selected.`}
-            {!allSelected && selectedCount > 0 && ' Items with no quantity on these floors are left out of the quotation.'}
-          </p>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Floors to quote">
-            {floors.map((floor) => {
-              const id = String(floor.floorId);
-              const holder = floor.takenBy;
-              const checked = selectedSet.has(id);
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  disabled={Boolean(holder)}
-                  onClick={() => toggle(id)}
-                  aria-pressed={checked}
-                  title={
-                    holder
-                      ? `Already in ${holder.quotationCode} (${HOLDER_STATUS_WORDS[holder.status] || String(holder.status).toLowerCase()})`
-                      : checked
-                        ? `Floor ${floor.floorLabel}: selected`
-                        : `Floor ${floor.floorLabel}: not selected`
-                  }
-                  className={cn(
-                    'inline-flex min-w-[48px] items-center justify-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition',
-                    holder
-                      ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 line-through'
-                      : checked
-                        ? 'border-brand-600 bg-brand-600 text-white hover:bg-brand-700'
-                        : 'border-slate-300 bg-white text-slate-700 hover:border-brand-400 hover:text-brand-600'
-                  )}
-                >
-                  {checked && <Check size={12} />}
-                  {floor.floorLabel}
-                </button>
-              );
-            })}
-          </div>
-          {taken.size > 0 && (
-            <ul className="mt-3 space-y-0.5 text-[11px] text-slate-500">
-              {[...taken.values()].map((holder) => (
-                <li key={holder.quotationCode}>
-                  Floor{holder.labels.length === 1 ? '' : 's'} {holder.labels.join(', ')} already in{' '}
-                  <span className="font-semibold text-slate-600">{holder.quotationCode}</span> (
-                  {HOLDER_STATUS_WORDS[holder.status] || String(holder.status).toLowerCase()})
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-      {error && <p className="mt-2 text-[11px] text-rose-600">{error}</p>}
-    </Card>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 /* Main form                                                           */
 /* ------------------------------------------------------------------ */
 
@@ -1086,8 +928,6 @@ export default function CreateQuotationForm({
   initialQuotation = null,
   // (estimationId) → promise of editable BOQ lines (see estimationToQuotationLines).
   onLoadBoqLines,
-  // (estimationId) → promise of the BOQ tower's floors (QuotationService.getEstimationFloors).
-  onLoadBoqFloors,
   // [{ id, name, blockedBy? }]: towers with an approved BOQ. blockedBy names an open quotation of that tower.
   towerOptions = [],
   // [{ id, towerId, label, amount }]: approved estimation versions (GET /quotation/approvedEstimations).
@@ -1126,17 +966,6 @@ export default function CreateQuotationForm({
     original: savedLines || [],
   }));
   const [linesRetry, setLinesRetry] = useState(0);
-  // Floors of the reference BOQ's tower and the selected ones (null until the floors load).
-  // Edit mode starts from the saved floors; every free floor when it covers the whole tower.
-  const savedFloorIds =
-    initialQuotation && initialQuotation.allFloors === false
-      ? (initialQuotation.floors || []).filter((floor) => floor.floorId != null).map((floor) => String(floor.floorId))
-      : null;
-  const [floorData, setFloorData] = useState({ loading: false, error: '', floors: [], totals: {}, estimationId: '' });
-  const [floorIds, setFloorIds] = useState(null);
-  const [floorsRetry, setFloorsRetry] = useState(0);
-  // Set when BOQ lines are loaded fresh from the BOQ: their quantities still have to follow the floors.
-  const linesNeedFloorQuantities = useRef(false);
   const [errors, setErrors] = useState({});
   const [dirty, setDirty] = useState(false);
   const [inclusionOptions, setInclusionOptions] = useState(() =>
@@ -1190,7 +1019,6 @@ export default function CreateQuotationForm({
       return undefined;
     }
     if (savedLines && boqId === savedEstimationId) {
-      linesNeedFloorQuantities.current = false;
       setBoqLines({ loading: false, error: '', lines: savedLines, original: savedLines });
       return undefined;
     }
@@ -1201,7 +1029,6 @@ export default function CreateQuotationForm({
       .then((lines) => {
         if (!active) return;
         const list = Array.isArray(lines) ? lines : [];
-        linesNeedFloorQuantities.current = true;
         setBoqLines({ loading: false, error: '', lines: list, original: list });
       })
       .catch((error) => active && setBoqLines({ loading: false, error: error?.message || 'Unable to load the BOQ items.', lines: [], original: [] }));
@@ -1211,73 +1038,6 @@ export default function CreateQuotationForm({
     // savedLines is derived from initialQuotation, which does not change while the form is open
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.boqId, linesRetry, onLoadBoqLines]);
-
-  // Floors follow the reference BOQ's tower. Floors held by other quotations can't be selected.
-  useEffect(() => {
-    const boqId = form.boqId;
-    if (!boqId || !onLoadBoqFloors) {
-      setFloorData({ loading: false, error: '', floors: [], totals: {}, estimationId: '' });
-      return undefined;
-    }
-    let active = true;
-    setFloorData((current) => ({ ...current, loading: true, error: '' }));
-    onLoadBoqFloors(boqId)
-      .then((data) => {
-        if (!active) return;
-        const floors = Array.isArray(data?.floors) ? data.floors : [];
-        const free = floors.filter((floor) => !floor.takenBy).map((floor) => String(floor.floorId));
-        setFloorData({ loading: false, error: '', floors, totals: data?.totals || {}, estimationId: boqId });
-        setFloorIds((current) => {
-          if (current === null) return savedFloorIds ? savedFloorIds.filter((id) => free.includes(id)) : free;
-          return current.filter((id) => free.includes(id));
-        });
-      })
-      .catch((error) => {
-        if (!active) return;
-        setFloorData({
-          loading: false,
-          error: error?.message || 'Unable to load the floors of the BOQ.',
-          floors: [],
-          totals: {},
-          estimationId: boqId,
-        });
-      });
-    return () => {
-      active = false;
-    };
-    // savedFloorIds is derived from initialQuotation, which does not change while the form is open
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.boqId, floorsRetry, onLoadBoqFloors]);
-
-  // Lines loaded fresh from the BOQ: quantities for the selected floors once both have loaded.
-  useEffect(() => {
-    if (!linesNeedFloorQuantities.current) return;
-    if (boqLines.loading || !boqLines.lines.length) return;
-    if (floorData.loading || floorData.estimationId !== form.boqId || floorIds === null) return;
-    linesNeedFloorQuantities.current = false;
-    const quantities = quantitiesForFloors(floorData, floorIds);
-    if (!quantities) return;
-    setBoqLines((current) => ({
-      ...current,
-      lines: withFloorQuantities(current.lines, quantities),
-      original: withFloorQuantities(current.original, quantities),
-    }));
-  }, [boqLines, floorData, floorIds, form.boqId]);
-
-  // The user picks floors: item quantities are recalculated for them (rates and labour are kept).
-  const changeFloors = (ids) => {
-    setFloorIds(ids);
-    setDirty(true);
-    if (errors.floors) setErrors((current) => ({ ...current, floors: undefined }));
-    const quantities = quantitiesForFloors(floorData, ids);
-    if (quantities) {
-      setBoqLines((current) => ({
-        ...current,
-        lines: withFloorQuantities(current.lines, quantities),
-        original: withFloorQuantities(current.original, quantities),
-      }));
-    }
-  };
 
   const set = (key) => (value) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -1331,8 +1091,6 @@ export default function CreateQuotationForm({
   const changeTower = (event) => {
     const towerId = event.target.value;
     set('towerId')(towerId);
-    // another tower: its free floors are selected once they load
-    setFloorIds(null);
     // Pick the newest approved BOQ of the tower (the list is newest first).
     const first = boqOptions.find((option) => String(option.towerId) === towerId);
     set('boqId')(first ? String(first.id) : '');
@@ -1350,15 +1108,6 @@ export default function CreateQuotationForm({
     else if (!isEdit && tower?.blockedBy) next.towerId = `${tower.name} already has ${tower.blockedBy}`;
     if (!form.quotationDate) next.quotationDate = 'Select the quotation date';
     if (!form.title.trim()) next.title = 'Enter a quotation title';
-    if (form.boqId) {
-      if (floorData.loading) next.floors = 'Wait for the floors to load';
-      else if (floorData.error) next.floors = 'The floors could not be loaded. Try again before saving.';
-      else if (floorData.floors.length && !(floorIds || []).length) {
-        next.floors = floorData.floors.every((floor) => floor.takenBy)
-          ? 'Every floor of this tower is already in another quotation'
-          : 'Select at least one floor';
-      }
-    }
     if (!form.boqId) next.boqId = 'Select the reference BOQ';
     else if (boqLines.loading) next.items = 'Wait for the BOQ items to load';
     else if (boqLines.error) next.items = 'The BOQ items could not be loaded. Try again before saving.';
@@ -1408,8 +1157,6 @@ export default function CreateQuotationForm({
       scopeExclusionIds: form.exclusions,
       termsAndConditions: textToTerms(form.termsText),
       remarks: form.remarks.trim() || null,
-      // every floor selected = the whole tower
-      ...(floorData.floors.length && floorIds?.length ? { floorIds: floorIds.map(Number) } : {}),
       items: boqLines.lines
         .filter((line) => line.estimationItemId)
         .map((line) => ({
@@ -1663,18 +1410,6 @@ export default function CreateQuotationForm({
           </Field>
         </div>
       </Card>
-
-      {/* Floors of the tower this quotation covers */}
-      <div data-form-error={Boolean(errors.floors)}>
-        <FloorsSection
-          floorData={floorData}
-          selected={floorIds}
-          onChange={changeFloors}
-          onRetry={() => setFloorsRetry((n) => n + 1)}
-          hasBoq={Boolean(form.boqId)}
-          error={errors.floors}
-        />
-      </div>
 
       {/* 2. BOQ items: quantity, rate and labour for this quotation */}
       <div data-form-error={Boolean(errors.items)}>

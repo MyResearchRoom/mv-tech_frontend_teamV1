@@ -48,12 +48,6 @@ export default function ClientOverviewTab({ client = {} }) {
     { key: 'city', label: 'City', value: client.city },
     { key: 'state', label: 'State', value: client.state },
     { key: 'pinCode', label: 'PIN Code', value: client.pinCode },
-    {
-      key: 'fireAuthority',
-      label: 'Governing Fire Authority',
-      value: client.fireAuthorityMaster?.name || client.fireAuthority,
-    },
-    { key: 'fireRequirements', label: 'Fire Safety Requirements', value: client.fireRequirements },
     { key: 'registeredAddress', label: 'Registered Address', value: client.registeredAddress, fullWidth: true },
   ];
 

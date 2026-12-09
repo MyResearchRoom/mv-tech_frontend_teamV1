@@ -1,8 +1,7 @@
 // Excel export with the same layout as the BOQ print document:
 // header -> 3 info boxes -> one table per tower (with tower total) -> (Internal) grand summary.
 //   Client View  (doc.priced = false): technical BOQ — quantities and GST % only, no prices or amounts.
-//   Internal View (doc.priced = true): rate, amount, GST, labour & installation with its own
-//   GST % and GST amount, final and totals.
+//   Internal View (doc.priced = true): rate, amount, GST, labour & installation, final and totals.
 // Uses exceljs (loaded on demand) because SheetJS community edition cannot style cells.
 
 import {
@@ -53,14 +52,12 @@ const PRICED_LAYOUT = {
     { key: 'gstAmount', label: 'GST (₹)', width: 12, money: true },
     { key: 'labourRate', label: 'Labour / unit (₹)', width: 14, money: true },
     { key: 'labour', label: 'Labour & inst. (₹)', width: 15, money: true },
-    { key: 'labourGstPct', label: 'Labour & inst. GST %', width: 11 },
-    { key: 'labourGst', label: 'Labour & inst. GST (₹)', width: 15, money: true },
     { key: 'finalAmount', label: 'Final (₹)', width: 15, money: true },
   ],
-  boxes: [[1, 3], [4, 8], [9, 16]],
+  boxes: [[1, 3], [4, 8], [9, 14]],
 };
 
-const NUMERIC = new Set(['qty', 'rate', 'taxable', 'gstPct', 'labourGstPct', 'gstAmount', 'labourRate', 'labour', 'labourGst', 'finalAmount']);
+const NUMERIC = new Set(['qty', 'rate', 'taxable', 'gstPct', 'labourGstPct', 'gstAmount', 'labourRate', 'labour', 'finalAmount']);
 
 /**
  * @param {object} doc result of buildBOQDocData() (same object the PDF uses)
@@ -126,8 +123,8 @@ export async function exportBOQExcel(doc) {
 
   const [b1, b2, b3] = layout.boxes;
   const boxes = [
-    // { title: 'MASTER PROJECT', cols: b1, text: boxText(prospect.masterProject) },
-    { title: 'PARTY DETAILS', cols: b2, text: boxText(prospect.legalEntity) },
+    { title: 'MASTER PROJECT', cols: b1, text: boxText(prospect.masterProject) },
+    { title: 'LEGAL ENTITY', cols: b2, text: boxText(prospect.legalEntity) },
     {
       title: 'TOWER DETAILS',
       cols: b3,
@@ -136,7 +133,9 @@ export async function exportBOQExcel(doc) {
         ...sections.map((s) => `${s.towerName}: ${[estimationLabel(s), plural(s.rows.length, 'item')].filter(Boolean).join(' · ')}`),
         `BOQ ref. no.: ${dash(refNo)}`,
         `Date: ${doc.date}`,
-       
+        `Material lines: ${doc.lineCount}`,
+        doc.chargeCount ? `Additional charges: ${doc.chargeCount}` : '',
+        doc.priced ? `Grand total: ${money(doc.totals.final)}` : '',
       ]
         .filter(Boolean)
         .join('\n'),
@@ -224,7 +223,7 @@ export async function exportBOQExcel(doc) {
       const t = sec.totals;
       moneyRow(
         `${sec.towerName} materials · ${plural(sec.rows.length, 'line item')} · ${qtyByUnitText(sec.rows) || '—'}`,
-        { taxable: t.materialTaxable, gstAmount: t.materialGst, labour: t.labour, labourGst: t.labourGst, finalAmount: t.materialFinal },
+        { taxable: t.materialTaxable, gstAmount: t.materialGst, labour: t.labour, finalAmount: t.materialFinal },
         { bold: true, shade: true }
       );
       if (sec.charges.length) {
@@ -242,13 +241,7 @@ export async function exportBOQExcel(doc) {
       }
       moneyRow(
         `${sec.towerName} total${sec.charges.length ? ' (incl. additional charges)' : ''}`,
-        {
-          taxable: t.materialTaxable + t.chargesTaxable,
-          gstAmount: t.materialGst + t.chargesGst,
-          labour: t.labour,
-          labourGst: t.labourGst,
-          finalAmount: t.final,
-        },
+        { taxable: t.materialTaxable + t.chargesTaxable, gstAmount: t.gst, labour: t.labour, finalAmount: t.final },
         { bold: true, shade: true }
       );
     } else {
@@ -311,7 +304,7 @@ export async function exportBOQExcel(doc) {
   const notes = doc.priced
     ? [
         'Quantities are as per the approved drawings and floor mapping.',
-        'Final = Amount + GST + Labour & installation + GST on labour & installation.',
+        'Final = Amount + GST + Labour & installation. Labour & installation carries no GST.',
         'Internal costing document. Not to be shared with the client.',
       ]
     : ['Quantities are as per the approved drawings and floor mapping.'];

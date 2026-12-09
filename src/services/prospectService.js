@@ -318,8 +318,6 @@ const buildProspectFormData = (prospectData) => {
       ? { towers: sourceTowers.map((tower) => normalizeTower(tower)) }
       : {}),
     expectedTimeline: prospectData.expectedTimeline || '',
-    // fireAuthority name is filled by the backend from this master id
-    fireAuthorityId: toMasterId(prospectData.fireAuthorityId),
     fireAuthority: prospectData.governingFireAuthority || '',
     fireRequirements: prospectData.fireSafetyRequirements || '',
   };

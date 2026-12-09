@@ -190,7 +190,7 @@ export default function ConvertProspectModal({ open, prospectId, onClose, onConv
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {client.projects.map((project) => (
-                      <tr key={project.quotationId ?? project.towerId}>
+                      <tr key={project.towerId}>
                         <td className="px-4 py-2 font-medium text-slate-800">{project.name}</td>
                         <td className="px-4 py-2 text-slate-600">{project.quotationCode}</td>
                         <td className="px-4 py-2 text-right text-slate-800">
@@ -204,12 +204,7 @@ export default function ConvertProspectModal({ open, prospectId, onClose, onConv
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-2 text-slate-600">
-                          {project.floors ?? '—'}
-                          {project.floorLabels && (
-                            <span className="block text-[10px] text-slate-400">{project.floorLabels}</span>
-                          )}
-                        </td>
+                        <td className="px-4 py-2 text-slate-600">{project.floors ?? '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -225,9 +220,8 @@ export default function ConvertProspectModal({ open, prospectId, onClose, onConv
               </p>
               <ul className="space-y-0.5 text-xs text-emerald-800">
                 {converted.map((tower) => (
-                  <li key={tower.projectId ?? tower.towerId}>
-                    {tower.legalEntity} - {tower.towerName}
-                    {tower.floors ? ` (Floors ${tower.floors})` : ''}: project {tower.projectCode}
+                  <li key={tower.towerId}>
+                    {tower.legalEntity} - {tower.towerName}: project {tower.projectCode}
                     {tower.clientCode ? ` (client ${tower.clientCode})` : ''}
                   </li>
                 ))}
@@ -248,7 +242,7 @@ export default function ConvertProspectModal({ open, prospectId, onClose, onConv
                 ))}
               </ul>
               <p className="mt-1 text-[11px] text-amber-700">
-                Towers without a project stay editable. Once a quotation for these floors is accepted, use
+                These towers stay editable. Once a tower&apos;s quotation is accepted, use
                 &ldquo;Convert remaining towers&rdquo; to make it a project.
               </p>
             </section>

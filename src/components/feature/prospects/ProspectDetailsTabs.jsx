@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 import ProspectOverviewTab from './ProspectOverviewTab';
@@ -21,40 +20,13 @@ const tabs = [
   'Activity Timeline',
 ];
 
-// ?tab=quotation opens a tab from a link (e.g. a client's approved quotation);
-// with &quotationId=<id> the Quotation tab opens that quotation.
-const TAB_FROM_PARAM = {
-  overview: 'Overview',
-  project: 'Project Details',
-  documents: 'Drawings & Documents',
-  estimation: 'Internal Estimation',
-  boq: 'BOQ',
-  quotation: 'Quotation',
-};
-
 export default function ProspectDetailsTabs({ prospect }) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = TAB_FROM_PARAM[String(searchParams.get('tab') || '').toLowerCase()];
-  const quotationIdParam = Number(searchParams.get('quotationId')) || null;
-
-  const [activeTab, setActiveTab] = useState(tabParam || 'Overview');
+  const [activeTab, setActiveTab] = useState('Overview');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-
-  // a new link to the same prospect (another quotation) switches the tab too
-  useEffect(() => {
-    if (tabParam) setActiveTab(tabParam);
-  }, [tabParam, quotationIdParam]);
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
     setIsDropdownOpen(false);
-    // a tab picked by hand: drop the link's tab / quotation from the URL
-    if (searchParams.has('tab') || searchParams.has('quotationId')) {
-      const next = new URLSearchParams(searchParams);
-      next.delete('tab');
-      next.delete('quotationId');
-      setSearchParams(next, { replace: true });
-    }
   };
 
   return (
@@ -130,11 +102,7 @@ export default function ProspectDetailsTabs({ prospect }) {
         ) : activeTab === 'BOQ' ? (
           <ProspectBOQTab prospect={prospect} />
         ) : activeTab === 'Quotation' ? (
-          <ProspectQuotationTab
-            key={quotationIdParam || 'list'}
-            prospect={prospect}
-            initialQuotationId={tabParam === 'Quotation' ? quotationIdParam : null}
-          />
+          <ProspectQuotationTab prospect={prospect} />
         ) : (
           <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50">
             <div className="text-center">

@@ -1369,9 +1369,7 @@ function EstimationReview({ estimation, action, statusNote }) {
 }
 
 
-// loadEstimation(id) → { estimation }: another loader than GET /prospectEstimation/getById
-// (e.g. the project-scoped one). readOnly: view only, no edit / price / charge / send / approve.
-export default function EstimationDetailsView({ estimationId, onBack, loadEstimation, readOnly = false }) {
+export default function EstimationDetailsView({ estimationId, onBack }) {
   const dispatch = useDispatch();
   const notify = (message, type = 'success') => dispatch(showToast({ type, message }));
 
@@ -1396,7 +1394,7 @@ export default function EstimationDetailsView({ estimationId, onBack, loadEstima
     let active = true;
     setLoading(true);
     setError('');
-    (loadEstimation || ProspectEstimationService.getById)(currentId)
+    ProspectEstimationService.getById(currentId)
       .then((data) => {
         if (active) setEstimation(data?.estimation || null);
       })
@@ -1409,7 +1407,6 @@ export default function EstimationDetailsView({ estimationId, onBack, loadEstima
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the loader is fixed for this view
   }, [currentId, reload]);
 
   const original = useMemo(() => buildDraft(estimation), [estimation]);
@@ -1420,8 +1417,7 @@ export default function EstimationDetailsView({ estimationId, onBack, loadEstima
   const changes = useMemo(() => (editing ? buildEditPayload(original, draft) : { rooms: [], floors: [] }), [editing, original, draft]);
   const changeCount = changes.rooms.length + changes.floors.length;
 
-  const canEdit =
-    !readOnly && Boolean(estimation) && estimation.isLatest !== false && EDITABLE_STATUSES.includes(estimation.status);
+  const canEdit = Boolean(estimation) && estimation.isLatest !== false && EDITABLE_STATUSES.includes(estimation.status);
 
   const startEdit = () => {
     setDraft(buildDraft(estimation));
@@ -1683,7 +1679,7 @@ export default function EstimationDetailsView({ estimationId, onBack, loadEstima
 
   const isLatest = estimation?.isLatest !== false;
   const unpricedCount = (estimation?.items || []).filter((item) => num(item.unitPrice) <= 0).length;
-  const finalAction = !estimation || !isLatest || readOnly
+  const finalAction = !estimation || !isLatest
     ? null
     : estimation.status === 'DRAFT'
       ? {
@@ -1697,8 +1693,6 @@ export default function EstimationDetailsView({ estimationId, onBack, loadEstima
         : null;
   const finalStatusNote = !estimation
     ? ''
-    : readOnly
-      ? `${STATUS_LABELS[estimation.status] || estimation.status} estimation, shown read-only.`
     : !isLatest
       ? 'This is an older version. Open the latest version to mark it as sent or approve it.'
       : estimation.status === 'APPROVED'
@@ -1774,11 +1768,7 @@ export default function EstimationDetailsView({ estimationId, onBack, loadEstima
     </button>
   ) : (
     <span className="text-[11px] text-slate-400">
-      {readOnly
-        ? 'Read-only'
-        : estimation?.status === 'APPROVED'
-          ? 'Approved estimations cannot be edited'
-          : 'Only the latest version can be edited'}
+      {estimation?.status === 'APPROVED' ? 'Approved estimations cannot be edited' : 'Only the latest version can be edited'}
     </span>
   );
 
@@ -1804,7 +1794,7 @@ export default function EstimationDetailsView({ estimationId, onBack, loadEstima
                 v{estimation.version} · {formatDate(estimation.createdAt)}
               </span>
               <StatusPill status={STATUS_LABELS[estimation.status] || estimation.status} />
-              {!readOnly && (estimation.status === 'SENT' || estimation.status === 'REJECTED') ? (
+              {estimation.status === 'SENT' || estimation.status === 'REJECTED' ? (
                 <span className="text-[11px] text-slate-400">Saving changes creates a new version</span>
               ) : null}
             </div>
@@ -1870,9 +1860,7 @@ export default function EstimationDetailsView({ estimationId, onBack, loadEstima
               <>
                 {!canEdit && (
                   <p className="mb-3 text-[11px] text-slate-400">
-                    {readOnly
-                      ? 'Read-only.'
-                      : estimation.status === 'APPROVED'
+                    {estimation.status === 'APPROVED'
                       ? 'Approved estimations cannot be changed.'
                       : 'Only the latest version can be changed.'}
                   </p>

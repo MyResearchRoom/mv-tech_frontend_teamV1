@@ -82,13 +82,6 @@ const ClientService = {
     const response = await API.get(`/client/getById/${encodeURIComponent(clientId)}`);
     return unwrap(response, 'Unable to load client details.').data;
   },
-
-  // GET /client/:id/quotations → { data: [accepted quotation + tower + project], summary: { count, totalValue } }
-  getClientQuotations: async (clientId) => {
-    const response = await API.get(`/client/${encodeURIComponent(clientId)}/quotations`);
-    const payload = unwrap(response, 'Unable to load the approved quotations.');
-    return { quotations: payload.data || [], summary: payload.summary || { count: 0, totalValue: 0 } };
-  },
 };
 
 export default ClientService;

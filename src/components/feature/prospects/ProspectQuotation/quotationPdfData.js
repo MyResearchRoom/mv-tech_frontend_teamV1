@@ -1,6 +1,5 @@
 import { getProspectProject } from '@/data/estimationData';
 import { buildQuotationDocData } from '@/pdf/Prospect/Quotations/QuotationInvoice';
-import { quotationFloorsLabel } from '@/services/quotationService';
 import { PERIOD_UNIT_LABELS } from './CreateQuotationForm';
 
 /* ------------------------------------------------------------------ */
@@ -27,11 +26,7 @@ export const toPdfQuotation = (quotation, boq) => {
     quotationDate: quotation.quotationDate,
     validUntil: quotation.validUntil,
     createdAt: quotation.createdAt,
-    // floor-wise quotation: "Tower A (Floors 1, 2, 3)"
-    towerName:
-      quotation.allFloors === false && quotation.floors?.length
-        ? `${quotation.tower?.name || ''} (${quotationFloorsLabel(quotation)})`.trim()
-        : quotation.tower?.name || '',
+    towerName: quotation.tower?.name || '',
     boqRef: estimation.estimationCode
       ? `${estimation.estimationCode} / V${String(estimation.version ?? 1).padStart(2, '0')}`
       : '',
